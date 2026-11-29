@@ -103,8 +103,9 @@ for k in range(5):
     im = scene_stock(k)
     for i in range(30): emit(im)
 for i in range(15): emit(scene_stock(4))
-# BGM：R&B風オリジナル曲 3(サンセット)と5(シティ・ナイト)を日付で交互に使用
-# 第3引数で bgm/xxx.wav を直接指定も可。指定がなければ日付の通し番号が偶数→3、奇数→5
+# BGM：明るいPOP風オリジナル曲 6(サニー・デイ)と7(ハッピー・ジャンプ)を日付で交互に使用
+# 第3引数で bgm/xxx.wav を直接指定も可。指定がなければ日付の通し番号が偶数→6、奇数→7
+# （以前のR&B曲 3_sunset_groove / 5_city_night も bgm/ に残してあり、第3引数で指定可能）
 import re, datetime, shutil
 here = os.path.dirname(os.path.abspath(__file__)); bdir = os.path.join(here, "..", "bgm")
 if len(sys.argv) > 3:
@@ -112,7 +113,7 @@ if len(sys.argv) > 3:
 else:
     mt = re.search(r"(\d{4})-(\d{2})-(\d{2})", os.path.basename(out))
     day = datetime.date(*map(int, mt.groups())) if mt else datetime.datetime.utcnow().date()
-    bgm_file = os.path.join(bdir, "3_sunset_groove.wav" if day.toordinal() % 2 == 0 else "5_city_night.wav")
+    bgm_file = os.path.join(bdir, "6_sunny_day.wav" if day.toordinal() % 2 == 0 else "7_happy_jump.wav")
 if os.path.exists(bgm_file):
     shutil.copy(bgm_file, f"{tmp}/bgm.wav"); print("BGM:", os.path.basename(bgm_file))
 else:
