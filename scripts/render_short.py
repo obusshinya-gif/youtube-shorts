@@ -14,46 +14,74 @@ def f(s): return ImageFont.truetype(FONT, s, index=0)
 W, H, FPS = 1080, 1920, 30
 BG = (12, 16, 28); UP = (255, 80, 90); DOWN = (80, 170, 255); GOLD = (255, 200, 60); WH = (240, 240, 245); GR = (150, 155, 170)
 
-def base(d):
+import re as _re
+# 週間まとめ版かどうか（見出しに「今週」「先週」「週間」を含む、または "period":"week"）
+WEEKLY = data.get("period") == "week" or any(k in data["headline"] for k in ("今週", "先週", "週間"))
+PICK = "今週の注目株" if WEEKLY else "今日の注目株"
+TOTAL = 300  # 10秒
+
+def ease(x): x = max(0.0, min(1.0, x)); return 1-(1-x)**3
+
+def base(d, fr):
     d.rectangle([0, 0, W, 180], fill=(20, 26, 44))
     d.text((W//2, 95), f"{data['date']} マーケット速報", font=f(56), fill=GOLD, anchor="mm")
+    # 上部の進行バー（短い動画だと一目で分かり、最後まで見られやすい）
+    d.rectangle([0, 180, int(W*min(1, (fr+1)/TOTAL)), 192], fill=GOLD)
     d.text((W//2, H-90), "※情報提供のみ・投資助言ではありません", font=f(34), fill=GR, anchor="mm")
 
-def scene_title(t):
-    im = Image.new("RGB", (W, H), BG); d = ImageDraw.Draw(im); base(d)
-    s = min(1, t/0.5); c = UP if data.get("headline_up", True) else DOWN
-    d.text((W//2, 780), data["headline"], font=f(int(110*(0.6+0.4*s))), fill=c, anchor="mm")
-    d.text((W//2, 960), data["headline_value"], font=f(150), fill=WH, anchor="mm")
-    d.text((W//2, 1180), "今日の注目株 5選", font=f(90), fill=GOLD, anchor="mm")
+def scene_title(t, fr):
+    im = Image.new("RGB", (W, H), BG); d = ImageDraw.Draw(im); base(d, fr)
+    c = UP if data.get("headline_up", True) else DOWN
+    # 1フレーム目から全部見える（フィードで止めてもらうため）。数字だけ数え上げ
+    d.rounded_rectangle([70, 600, W-70, 1090], 40, fill=(26, 34, 56), outline=c, width=8)
+    d.text((W//2, 720), data["headline"], font=f(104), fill=c, anchor="mm")
+    # 数字は1フレーム目から最終値を表示（サムネイル・フィードでも伝わる）し、軽くポップさせる
+    size = 170
+    while size > 90 and f(size).getlength(data["headline_value"]) > W-200: size -= 6
+    pop = 1 + 0.12*max(0, 1 - t/0.35)*np.sin(min(t, 0.35)/0.35*np.pi)
+    d.text((W//2, 940), data["headline_value"], font=f(int(size*pop)), fill=WH, anchor="mm")
+    pulse = 1 + 0.06*np.sin(t*9)
+    d.text((W//2, 1270), f"{PICK} 5選", font=f(int(92*pulse)), fill=GOLD, anchor="mm")
+    d.text((W//2, 1400), "▼ 最後まで見てね", font=f(54), fill=WH, anchor="mm")
     return im
 
-def scene_idx(t):
-    im = Image.new("RGB", (W, H), BG); d = ImageDraw.Draw(im); base(d)
-    d.text((W//2, 330), "主要指数", font=f(80), fill=GOLD, anchor="mm")
+def scene_idx(t, fr):
+    im = Image.new("RGB", (W, H), BG); d = ImageDraw.Draw(im); base(d, fr)
+    d.text((W//2, 330), "週間の主要指数" if WEEKLY else "主要指数", font=f(80), fill=GOLD, anchor="mm")
     for i, (n, v, c, up) in enumerate(data["indices"][:4]):
-        if t < i*0.3: continue
-        y = 520 + i*290
-        d.rounded_rectangle([60, y-110, W-60, y+110], 30, fill=(26, 34, 56))
-        d.text((110, y-45), n, font=f(56), fill=WH, anchor="lm")
-        d.text((W-110, y-45), v, font=f(64), fill=WH, anchor="rm")
-        d.text((W-110, y+50), ("▲ " if up else "▼ ")+c, font=f(52), fill=UP if up else DOWN, anchor="rm")
+        p = ease((t - i*0.15)/0.3)
+        if p <= 0: continue
+        y = 520 + i*290; dx = int((1-p)*W)
+        d.rounded_rectangle([60+dx, y-110, W-60+dx, y+110], 30, fill=(26, 34, 56))
+        d.text((110+dx, y-45), n, font=f(56), fill=WH, anchor="lm")
+        d.text((W-110+dx, y-45), v, font=f(64), fill=WH, anchor="rm")
+        d.text((W-110+dx, y+50), ("▲ " if up else "▼ ")+c, font=f(52), fill=UP if up else DOWN, anchor="rm")
     return im
 
-def scene_stock(k):
-    im = Image.new("RGB", (W, H), BG); d = ImageDraw.Draw(im); base(d)
-    d.text((W//2, 330), "注目株 5選", font=f(80), fill=GOLD, anchor="mm")
+def scene_stock(k, t, fr, cta=0.0):
+    im = Image.new("RGB", (W, H), BG); d = ImageDraw.Draw(im); base(d, fr)
+    d.text((W//2, 330), f"{PICK} 5選", font=f(80), fill=GOLD, anchor="mm")
     for i, (n, c, r) in enumerate(data["stocks"][:5]):
         y = 520 + i*250; on = i <= k
-        d.rounded_rectangle([50, y-100, W-50, y+100], 28, fill=(26, 34, 56) if on else (18, 22, 36),
+        dx = int((1-ease(t/0.25))*W*0.6) if i == k else 0
+        d.rounded_rectangle([50+dx, y-100, W-50+dx, y+100], 28, fill=(26, 34, 56) if on else (18, 22, 36),
                             outline=GOLD if i == k else None, width=6)
         if not on:
             d.text((W//2, y), "？？？", font=f(60), fill=(70, 75, 90), anchor="mm"); continue
-        d.text((95, y), str(i+1), font=f(90), fill=GOLD, anchor="lm")
+        d.text((95+dx, y), str(i+1), font=f(90), fill=GOLD, anchor="lm")
         name = f"{n}（{c}）"; size = 54
         while size > 36 and f(size).getlength(name) > W-260: size -= 2
-        d.text((200, y-38), name, font=f(size), fill=WH, anchor="lm")
+        d.text((200+dx, y-38), name, font=f(size), fill=WH, anchor="lm")
         col = UP if r.startswith("+") else (DOWN if r.startswith("-") else GR)
-        d.text((200, y+45), r, font=f(42), fill=col, anchor="lm")
+        d.text((200+dx, y+45), r, font=f(42), fill=col, anchor="lm")
+    if cta > 0:
+        # 最後に「コメントで予想」を出してコメント・再生ループを促す
+        # 見出し部分（「注目株5選」の位置）に重ねる：5銘柄は隠さない
+        y0 = int(205 - (1-ease(cta))*260)
+        d.rounded_rectangle([40, y0, W-40, y0+200], 34, fill=GOLD)
+        d.text((W//2, y0+62), "来週の日経は上がる？下がる？" if WEEKLY else "明日の日経は上がる？下がる？",
+               font=f(56), fill=BG, anchor="mm")
+        d.text((W//2, y0+140), "コメントで予想してね！", font=f(58), fill=BG, anchor="mm")
     return im
 
 def bgm(path, dur=10.0, sr=44100):
@@ -97,12 +125,12 @@ def bgm(path, dur=10.0, sr=44100):
 tmp = tempfile.mkdtemp(); n = 0
 def emit(im):
     global n; im.save(f"{tmp}/{n:04d}.png"); n += 1
-for i in range(60): emit(scene_title(i/FPS))
-for i in range(75): emit(scene_idx(i/FPS))
+# 構成(30fps・計300フレーム): 見出し1.8秒 → 指数2.0秒 → 注目株5銘柄 各1.03秒 → コメント誘導1.0秒
+for i in range(54): emit(scene_title(i/FPS, n))
+for i in range(60): emit(scene_idx(i/FPS, n))
 for k in range(5):
-    im = scene_stock(k)
-    for i in range(30): emit(im)
-for i in range(15): emit(scene_stock(4))
+    for i in range(31): emit(scene_stock(k, i/FPS, n))
+while n < TOTAL: emit(scene_stock(4, 1.0, n, cta=(n-269)/8))
 # BGM：オリジナル曲 6(サニー・デイ)・7(ハッピー・ジャンプ)・8(頑張れおっさん)を日付で順番に使用
 # 第3引数で bgm/xxx.wav を直接指定も可。指定がなければ日付の通し番号を3で割った余りで 0→6、1→7、2→8
 # （以前のR&B曲 3_sunset_groove / 5_city_night も bgm/ に残してあり、第3引数で指定可能）
@@ -112,7 +140,7 @@ if len(sys.argv) > 3:
     bgm_file = sys.argv[3]
 else:
     mt = re.search(r"(\d{4})-(\d{2})-(\d{2})", os.path.basename(out))
-    day = datetime.date(*map(int, mt.groups())) if mt else datetime.datetime.utcnow().date()
+    day = datetime.date(*map(int, mt.groups())) if mt else datetime.datetime.now(datetime.timezone.utc).date()
     bgm_file = os.path.join(bdir, ["6_sunny_day.wav", "7_happy_jump.wav", "8_ganbare_ossan.wav"][day.toordinal() % 3])
 if os.path.exists(bgm_file):
     shutil.copy(bgm_file, f"{tmp}/bgm.wav"); print("BGM:", os.path.basename(bgm_file))
