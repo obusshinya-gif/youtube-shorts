@@ -16,15 +16,26 @@ BG = (12, 16, 28); UP = (255, 80, 90); DOWN = (80, 170, 255); GOLD = (255, 200, 
 
 import re as _re
 # 週間まとめ版かどうか（見出しに「今週」「先週」「週間」を含む、または "period":"week"）
-WEEKLY = data.get("period") == "week" or any(k in data["headline"] for k in ("今週", "先週", "週間"))
-PICK = "今週の注目株" if WEEKLY else "今日の注目株"
+# 投稿の種類 "mode"：
+#   daily   … 平日の通常版（既定）
+#   week    … 平日で新しい取引日がない日の週間まとめ（見出しに「今週」「先週」「週間」でも自動判定）
+#   result  … 土曜：今週の注目株の成績発表（stocks の3番目に "+12.3%" などの騰落率）
+#   preview … 日曜：来週（月曜から）の注目株。indices の代わりに "events":[["1/5(月)","大発会"],…] を使える
+MODE = data.get("mode") or ("week" if data.get("period") == "week" or any(k in data["headline"] for k in ("今週", "先週", "週間")) else "daily")
+WEEKLY = MODE in ("week", "result", "preview")
+PICK = {"daily": "今日の注目株 5選", "week": "今週の注目株 5選", "result": "注目株 成績TOP5", "preview": "来週の注目株 5選"}[MODE]
+CTA = {"daily": ("明日の日経は上がる？下がる？", "コメントで予想してね！"),
+       "week": ("来週の日経は上がる？下がる？", "コメントで予想してね！"),
+       "result": ("来週はどの銘柄が上がる？", "コメントで教えてね！"),
+       "preview": ("来週いちばん気になる銘柄は？", "コメントで教えてね！")}[MODE]
+TOPBAR = {"result": "今週の成績発表", "preview": "来週の注目株"}.get(MODE, "マーケット速報")
 TOTAL = 300  # 10秒
 
 def ease(x): x = max(0.0, min(1.0, x)); return 1-(1-x)**3
 
 def base(d, fr):
     d.rectangle([0, 0, W, 180], fill=(20, 26, 44))
-    d.text((W//2, 95), f"{data['date']} マーケット速報", font=f(56), fill=GOLD, anchor="mm")
+    d.text((W//2, 95), f"{data['date']} {TOPBAR}", font=f(56), fill=GOLD, anchor="mm")
     # 上部の進行バー（短い動画だと一目で分かり、最後まで見られやすい）
     d.rectangle([0, 180, int(W*min(1, (fr+1)/TOTAL)), 192], fill=GOLD)
     d.text((W//2, H-90), "※情報提供のみ・投資助言ではありません", font=f(34), fill=GR, anchor="mm")
@@ -34,14 +45,16 @@ def scene_title(t, fr):
     c = UP if data.get("headline_up", True) else DOWN
     # 1フレーム目から全部見える（フィードで止めてもらうため）。数字だけ数え上げ
     d.rounded_rectangle([70, 600, W-70, 1090], 40, fill=(26, 34, 56), outline=c, width=8)
-    d.text((W//2, 720), data["headline"], font=f(104), fill=c, anchor="mm")
+    hs = 104
+    while hs > 64 and f(hs).getlength(data["headline"]) > W-240: hs -= 4
+    d.text((W//2, 720), data["headline"], font=f(hs), fill=c, anchor="mm")
     # 数字は1フレーム目から最終値を表示（サムネイル・フィードでも伝わる）し、軽くポップさせる
     size = 170
     while size > 90 and f(size).getlength(data["headline_value"]) > W-200: size -= 6
     pop = 1 + 0.12*max(0, 1 - t/0.35)*np.sin(min(t, 0.35)/0.35*np.pi)
     d.text((W//2, 940), data["headline_value"], font=f(int(size*pop)), fill=WH, anchor="mm")
     pulse = 1 + 0.06*np.sin(t*9)
-    d.text((W//2, 1270), f"{PICK} 5選", font=f(int(92*pulse)), fill=GOLD, anchor="mm")
+    d.text((W//2, 1270), PICK, font=f(int(92*pulse)), fill=GOLD, anchor="mm")
     d.text((W//2, 1400), "▼ 最後まで見てね", font=f(54), fill=WH, anchor="mm")
     return im
 
@@ -58,9 +71,24 @@ def scene_idx(t, fr):
         d.text((W-110+dx, y+50), ("▲ " if up else "▼ ")+c, font=f(52), fill=UP if up else DOWN, anchor="rm")
     return im
 
+def scene_events(t, fr):
+    # 日曜（来週の注目株）用：来週の主な予定
+    im = Image.new("RGB", (W, H), BG); d = ImageDraw.Draw(im); base(d, fr)
+    d.text((W//2, 330), "来週の主な予定", font=f(80), fill=GOLD, anchor="mm")
+    for i, (day, ev) in enumerate(data["events"][:4]):
+        p = ease((t - i*0.15)/0.3)
+        if p <= 0: continue
+        y = 520 + i*290; dx = int((1-p)*W)
+        d.rounded_rectangle([60+dx, y-110, W-60+dx, y+110], 30, fill=(26, 34, 56))
+        d.text((110+dx, y), day, font=f(56), fill=GOLD, anchor="lm")
+        size = 56
+        while size > 36 and f(size).getlength(ev) > W-470: size -= 2
+        d.text((W-110+dx, y), ev, font=f(size), fill=WH, anchor="rm")
+    return im
+
 def scene_stock(k, t, fr, cta=0.0):
     im = Image.new("RGB", (W, H), BG); d = ImageDraw.Draw(im); base(d, fr)
-    d.text((W//2, 330), f"{PICK} 5選", font=f(80), fill=GOLD, anchor="mm")
+    d.text((W//2, 330), PICK, font=f(80), fill=GOLD, anchor="mm")
     for i, (n, c, r) in enumerate(data["stocks"][:5]):
         y = 520 + i*250; on = i <= k
         dx = int((1-ease(t/0.25))*W*0.6) if i == k else 0
@@ -79,9 +107,8 @@ def scene_stock(k, t, fr, cta=0.0):
         # 見出し部分（「注目株5選」の位置）に重ねる：5銘柄は隠さない
         y0 = int(205 - (1-ease(cta))*260)
         d.rounded_rectangle([40, y0, W-40, y0+200], 34, fill=GOLD)
-        d.text((W//2, y0+62), "来週の日経は上がる？下がる？" if WEEKLY else "明日の日経は上がる？下がる？",
-               font=f(56), fill=BG, anchor="mm")
-        d.text((W//2, y0+140), "コメントで予想してね！", font=f(58), fill=BG, anchor="mm")
+        d.text((W//2, y0+62), CTA[0], font=f(56), fill=BG, anchor="mm")
+        d.text((W//2, y0+140), CTA[1], font=f(58), fill=BG, anchor="mm")
     return im
 
 def bgm(path, dur=10.0, sr=44100):
@@ -127,7 +154,7 @@ def emit(im):
     global n; im.save(f"{tmp}/{n:04d}.png"); n += 1
 # 構成(30fps・計300フレーム): 見出し1.8秒 → 指数2.0秒 → 注目株5銘柄 各1.03秒 → コメント誘導1.0秒
 for i in range(54): emit(scene_title(i/FPS, n))
-for i in range(60): emit(scene_idx(i/FPS, n))
+for i in range(60): emit((scene_events if data.get("events") else scene_idx)(i/FPS, n))
 for k in range(5):
     for i in range(31): emit(scene_stock(k, i/FPS, n))
 while n < TOTAL: emit(scene_stock(4, 1.0, n, cta=(n-269)/8))
