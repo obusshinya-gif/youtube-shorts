@@ -158,8 +158,8 @@ for i in range(60): emit((scene_events if data.get("events") else scene_idx)(i/F
 for k in range(5):
     for i in range(31): emit(scene_stock(k, i/FPS, n))
 while n < TOTAL: emit(scene_stock(4, 1.0, n, cta=(n-269)/8))
-# BGM：オリジナル曲 6(サニー・デイ)・7(ハッピー・ジャンプ)・8(頑張れおっさん)を日付で順番に使用
-# 第3引数で bgm/xxx.wav を直接指定も可。指定がなければ日付の通し番号を3で割った余りで 0→6、1→7、2→8
+# BGM：オリジナル曲 6(サニー・デイ)・7(ハッピー・ジャンプ)・8(頑張れおっさん)・9(今日は勝てる)を日付で順番に使用
+# 第3引数で bgm/xxx.wav を直接指定も可。指定がなければ日付の通し番号を4で割った余りで 0→6、1→7、2→8、3→9
 # （以前のR&B曲 3_sunset_groove / 5_city_night も bgm/ に残してあり、第3引数で指定可能）
 import re, datetime, shutil
 here = os.path.dirname(os.path.abspath(__file__)); bdir = os.path.join(here, "..", "bgm")
@@ -168,7 +168,7 @@ if len(sys.argv) > 3:
 else:
     mt = re.search(r"(\d{4})-(\d{2})-(\d{2})", os.path.basename(out))
     day = datetime.date(*map(int, mt.groups())) if mt else datetime.datetime.now(datetime.timezone.utc).date()
-    bgm_file = os.path.join(bdir, ["6_sunny_day.wav", "7_happy_jump.wav", "8_ganbare_ossan.wav"][day.toordinal() % 3])
+    bgm_file = os.path.join(bdir, ["6_sunny_day.wav", "7_happy_jump.wav", "8_ganbare_ossan.wav", "9_kyou_wa_kateru.wav"][day.toordinal() % 4])
 if os.path.exists(bgm_file):
     shutil.copy(bgm_file, f"{tmp}/bgm.wav"); print("BGM:", os.path.basename(bgm_file))
 else:
