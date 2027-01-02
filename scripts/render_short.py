@@ -160,6 +160,7 @@ for k in range(5):
 while n < TOTAL: emit(scene_stock(4, 1.0, n, cta=(n-269)/8))
 # BGM：オリジナル曲 6(サニー・デイ)・7(ハッピー・ジャンプ)・8(頑張れおっさん)・9(今日は勝てる)を日付で順番に使用
 # 第3引数で bgm/xxx.wav を直接指定も可。指定がなければ日付の通し番号を4で割った余りで 0→6、1→7、2→8、3→9
+# 9(今日は勝てる)は bgm/9_kyou_wa_kateru.wav(サビ 2:25.5〜)・_2(Aメロ 0:08.6〜)・_3(中盤 1:03〜)・_4(ラストサビ 3:29.1〜) を順番に使う
 # （以前のR&B曲 3_sunset_groove / 5_city_night も bgm/ に残してあり、第3引数で指定可能）
 import re, datetime, shutil
 here = os.path.dirname(os.path.abspath(__file__)); bdir = os.path.join(here, "..", "bgm")
@@ -168,7 +169,11 @@ if len(sys.argv) > 3:
 else:
     mt = re.search(r"(\d{4})-(\d{2})-(\d{2})", os.path.basename(out))
     day = datetime.date(*map(int, mt.groups())) if mt else datetime.datetime.now(datetime.timezone.utc).date()
-    bgm_file = os.path.join(bdir, ["6_sunny_day.wav", "7_happy_jump.wav", "8_ganbare_ossan.wav", "9_kyou_wa_kateru.wav"][day.toordinal() % 4])
+    n = day.toordinal()
+    # 「今日は勝てる」は登場するたびに使う部分を変える（サビ→Aメロ→中盤→ラストサビ の順）
+    kateru = ["9_kyou_wa_kateru.wav", "9_kyou_wa_kateru_2.wav", "9_kyou_wa_kateru_3.wav", "9_kyou_wa_kateru_4.wav"]
+    songs = ["6_sunny_day.wav", "7_happy_jump.wav", "8_ganbare_ossan.wav", kateru[(n // 4) % 4]]
+    bgm_file = os.path.join(bdir, songs[n % 4])
 if os.path.exists(bgm_file):
     shutil.copy(bgm_file, f"{tmp}/bgm.wav"); print("BGM:", os.path.basename(bgm_file))
 else:
